@@ -1,0 +1,1543 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>ركّب قطع الورق</title>
+<style>
+:root {
+  --ink: #161a20;
+  --muted: #5d6673;
+  --line: #dde3ea;
+  --bg: #f4f6f9;
+  --card: #ffffff;
+  --accent: #0f766e;
+  --accent-dark: #0b5c56;
+  --warn: #b45309;
+  --bad: #b91c1c;
+  --ok: #15803d;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Segoe UI", "Noto Kufi Arabic", Tahoma, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.6;
+}
+
+body { padding-bottom: 32px; }
+
+header {
+  background: linear-gradient(160deg, #12202b 0%, #1b3a44 60%, #14524c 100%);
+  color: #f7fafc;
+  padding: 22px 18px 20px;
+}
+
+header h1 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+header p {
+  margin: 0;
+  font-size: 14px;
+  color: #c8d6dd;
+  max-width: 640px;
+}
+
+main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 14px;
+}
+
+button {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  padding: 11px 16px;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(18, 32, 43, 0.06);
+}
+
+button:active { transform: translateY(1px); }
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent-dark);
+  color: #fff;
+}
+
+.status {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eef2f6;
+  border: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.status.ok { background: #e9f7ee; border-color: #b9e4c8; color: #14532d; }
+.status.warn { background: #fdf4e3; border-color: #f2d9a8; color: #7c4a03; }
+.status.bad { background: #fdeceb; border-color: #f3c2bd; color: #7f1d1d; }
+.status.busy { background: #eaf2fb; border-color: #c6dbf2; color: #14385c; }
+
+.stage {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: 0 6px 22px rgba(18, 32, 43, 0.07);
+}
+
+.stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.stage-head .stage-actions { display: flex; gap: 8px; }
+.stage-head button { padding: 8px 12px; font-size: 14px; }
+
+canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  touch-action: none;
+  background: #eceff3;
+  cursor: grab;
+}
+
+.hint {
+  margin: 10px 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+footer {
+  max-width: 900px;
+  margin: 18px auto 0;
+  padding: 0 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+footer b { color: #3d4653; }
+
+</style>
+</head>
+<body>
+<header>
+  <h1>ركّب قطع الورق</h1>
+  <p>صوّر ورقة مقطّعة لقطع وهي مفرودة على سطح غامق، والبرنامج يلاقي القطع، يستخرجها، ويحاول يركّبها في صورة واحدة.</p>
+</header>
+
+<main>
+  <div class="actions">
+    <button id="pick" class="primary" type="button">اختار صورة</button>
+    <button id="shoot" type="button">صوّر بالكاميرا</button>
+    <button id="demo" type="button">جرّب مثال</button>
+  </div>
+
+  <input id="fileInput" type="file" accept="image/*" hidden>
+  <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
+
+  <div id="status" class="status" hidden></div>
+
+  <div id="stage" class="stage" hidden>
+    <div class="stage-head">
+      <div class="stage-actions">
+        <button id="autoBtn" type="button">رجّع الترتيب التلقائي</button>
+        <button id="saveBtn" type="button">حمّل النتيجة</button>
+      </div>
+    </div>
+    <canvas id="board" width="600" height="400"></canvas>
+    <p class="hint">لو الترتيب التلقائي مش مظبوط: اسحب أي قطعة بصباعك وقرّبها من القطعة اللي جنبها، هتلزق لوحدها لما تكون قريبة.</p>
+  </div>
+
+  <footer>
+    <b>إزاي تطلع أحسن نتيجة:</b> سطح غامق وملوش نقش، إضاءة من فوق، والورق كله داخل الصورة، ومسافة صغيرة بين القطع.
+    <br>
+    <b>حدود النسخة الأولى:</b> بيدوّر على قطع لونها أفتح من الخلفية. التركيب التلقائي بيشتغل كويس لما يكون في القطع تفاصيل كتير (صور، جداول، كلام متلزق)؛ ولو القطع بيضاء وكلامها متباعد، ركّبها بالسحب.
+  </footer>
+</main>
+
+<script>
+/* Paper piece finder + reassembler. Pure JS, no DOM. Works on {width,height,data(RGBA)}. */
+(function (root) {
+  'use strict';
+
+  var DEFAULTS = {
+    maxDim: 900,
+    minAreaFrac: 0.0015,
+    maxPieces: 24,
+    stripDepth: 4,
+    minOverlapFrac: 0.40,
+    acceptScore: 0.66,
+    thresholdScale: 1.0,
+    minProfileSd: 2.0
+  };
+
+  function now() {
+    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  }
+
+  /* ---------- basic image helpers ---------- */
+
+  function downscale(img, maxDim) {
+    var W = img.width, H = img.height, data = img.data;
+    var m = Math.max(W, H);
+    if (m <= maxDim) return { width: W, height: H, data: data, scale: 1 };
+    var s = maxDim / m;
+    var w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
+    var out = new Uint8ClampedArray(w * h * 4);
+    for (var y = 0; y < h; y++) {
+      var sy0 = Math.floor(y * H / h), sy1 = Math.max(sy0 + 1, Math.floor((y + 1) * H / h));
+      for (var x = 0; x < w; x++) {
+        var sx0 = Math.floor(x * W / w), sx1 = Math.max(sx0 + 1, Math.floor((x + 1) * W / w));
+        var r = 0, g = 0, b = 0, a = 0, n = 0;
+        for (var sy = sy0; sy < sy1; sy++) {
+          var idx = (sy * W + sx0) * 4;
+          for (var sx = sx0; sx < sx1; sx++, idx += 4) {
+            r += data[idx]; g += data[idx + 1]; b += data[idx + 2]; a += data[idx + 3]; n++;
+          }
+        }
+        var o = (y * w + x) * 4;
+        out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; out[o + 3] = 255;
+      }
+    }
+    return { width: w, height: h, data: out, scale: s };
+  }
+
+  function borderMedian(data, W, H) {
+    var rs = [], gs = [], bs = [], ring = Math.max(2, Math.round(Math.min(W, H) * 0.01));
+    function take(x, y) { var i = (y * W + x) * 4; rs.push(data[i]); gs.push(data[i + 1]); bs.push(data[i + 2]); }
+    for (var x = 0; x < W; x++) for (var y = 0; y < ring; y++) { take(x, y); take(x, H - 1 - y); }
+    for (var y = 0; y < H; y++) for (var x = 0; x < ring; x++) { take(x, y); take(W - 1 - x, y); }
+    function med(a) { a.sort(function (p, q) { return p - q; }); return a[a.length >> 1]; }
+    return [med(rs), med(gs), med(bs)];
+  }
+
+  function borderSd(data, W, H, bg) {
+    var s = 0, c = 0, ring = Math.max(2, Math.round(Math.min(W, H) * 0.01));
+    function take(x, y) {
+      var i = (y * W + x) * 4;
+      var dr = data[i] - bg[0], dg = data[i + 1] - bg[1], db = data[i + 2] - bg[2];
+      s += Math.sqrt(dr * dr + dg * dg + db * db); c++;
+    }
+    for (var x = 0; x < W; x++) for (var y = 0; y < ring; y++) { take(x, y); take(x, H - 1 - y); }
+    for (var y2 = 0; y2 < H; y2++) for (var x2 = 0; x2 < ring; x2++) { take(x2, y2); take(W - 1 - x2, y2); }
+    return c ? s / c : 0;
+  }
+
+  function otsu(hist, total) {
+    var sum = 0, i;
+    for (i = 0; i < hist.length; i++) sum += i * hist[i];
+    var sumB = 0, wB = 0, best = 0, bestVar = -1;
+    for (i = 0; i < hist.length; i++) {
+      wB += hist[i];
+      if (!wB) continue;
+      var wF = total - wB;
+      if (!wF) break;
+      sumB += i * hist[i];
+      var mB = sumB / wB, mF = (sum - sumB) / wF;
+      var v = wB * wF * (mB - mF) * (mB - mF);
+      if (v > bestVar) { bestVar = v; best = i; }
+    }
+    return best;
+  }
+
+  function erode(mask, W, H) {
+    var out = new Uint8Array(W * H);
+    for (var y = 1; y < H - 1; y++) {
+      for (var x = 1; x < W - 1; x++) {
+        var i = y * W + x;
+        if (!mask[i]) continue;
+        out[i] = (mask[i - 1] && mask[i + 1] && mask[i - W] && mask[i + W] &&
+                  mask[i - W - 1] && mask[i - W + 1] && mask[i + W - 1] && mask[i + W + 1]) ? 1 : 0;
+      }
+    }
+    return out;
+  }
+
+  function dilate(mask, W, H) {
+    var out = new Uint8Array(W * H);
+    for (var y = 0; y < H; y++) {
+      for (var x = 0; x < W; x++) {
+        var i = y * W + x;
+        if (mask[i]) { out[i] = 1; continue; }
+        if ((x > 0 && mask[i - 1]) || (x < W - 1 && mask[i + 1]) ||
+            (y > 0 && mask[i - W]) || (y < H - 1 && mask[i + W])) out[i] = 1;
+      }
+    }
+    return out;
+  }
+
+  /* ---------- connected components ---------- */
+
+  function components(mask, W, H, minArea) {
+    var label = new Int32Array(W * H).fill(-1);
+    var stack = new Int32Array(W * H);
+    var comps = [];
+    for (var start = 0; start < W * H; start++) {
+      if (!mask[start] || label[start] !== -1) continue;
+      var id = comps.length;
+      var sp = 0; stack[sp++] = start; label[start] = id;
+      var pix = [];
+      var minX = W, maxX = -1, minY = H, maxY = -1, sumX = 0, sumY = 0;
+      while (sp) {
+        var p = stack[--sp];
+        var x = p % W, y = (p - x) / W;
+        pix.push(p); sumX += x; sumY += y;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (x > 0 && mask[p - 1] && label[p - 1] === -1) { label[p - 1] = id; stack[sp++] = p - 1; }
+        if (x < W - 1 && mask[p + 1] && label[p + 1] === -1) { label[p + 1] = id; stack[sp++] = p + 1; }
+        if (y > 0 && mask[p - W] && label[p - W] === -1) { label[p - W] = id; stack[sp++] = p - W; }
+        if (y < H - 1 && mask[p + W] && label[p + W] === -1) { label[p + W] = id; stack[sp++] = p + W; }
+      }
+      if (pix.length < minArea) continue;
+      comps.push({ id: id, pix: pix, minX: minX, maxX: maxX, minY: minY, maxY: maxY, cx: sumX / pix.length, cy: sumY / pix.length });
+    }
+    return { label: label, comps: comps };
+  }
+
+  function fillHoles(comp, W, H) {
+    var bw = comp.maxX - comp.minX + 3, bh = comp.maxY - comp.minY + 3;
+    var local = new Uint8Array(bw * bh);
+    for (var k = 0; k < comp.pix.length; k++) {
+      var p = comp.pix[k], x = p % W, y = (p - x) / W;
+      local[(y - comp.minY + 1) * bw + (x - comp.minX + 1)] = 1;
+    }
+    var st = [0]; local[0] = 2;
+    while (st.length) {
+      var q = st.pop(), qx = q % bw, qy = (q - qx) / bw;
+      if (qx > 0 && local[q - 1] === 0) { local[q - 1] = 2; st.push(q - 1); }
+      if (qx < bw - 1 && local[q + 1] === 0) { local[q + 1] = 2; st.push(q + 1); }
+      if (qy > 0 && local[q - bw] === 0) { local[q - bw] = 2; st.push(q - bw); }
+      if (qy < bh - 1 && local[q + bw] === 0) { local[q + bw] = 2; st.push(q + bw); }
+    }
+    var added = 0;
+    for (var yy = 0; yy < bh; yy++) {
+      for (var xx = 0; xx < bw; xx++) {
+        if (local[yy * bw + xx] === 0) {
+          comp.pix.push((yy - 1 + comp.minY) * W + (xx - 1 + comp.minX));
+          added++;
+        }
+      }
+    }
+    if (added) {
+      var sx = 0, sy = 0, mnX = W, mxX = -1, mnY = H, mxY = -1;
+      for (var i = 0; i < comp.pix.length; i++) {
+        var pp = comp.pix[i], px = pp % W, py = (pp - px) / W;
+        sx += px; sy += py;
+        if (px < mnX) mnX = px; if (px > mxX) mxX = px;
+        if (py < mnY) mnY = py; if (py > mxY) mxY = py;
+      }
+      comp.cx = sx / comp.pix.length; comp.cy = sy / comp.pix.length;
+      comp.minX = mnX; comp.maxX = mxX; comp.minY = mnY; comp.maxY = mxY;
+    }
+    return comp;
+  }
+
+  // Two fragments that sit next to each other but are separated by something that is
+  // not background colour (dark print the flood leaked through) are one piece.
+  function gapBackgroundFrac(a, b, data, W, H, bg, tol) {
+    var x0 = Math.max(Math.min(a.minX, b.minX), Math.min(a.maxX, b.maxX));
+    var x1 = Math.min(Math.max(a.minX, b.minX), Math.max(a.maxX, b.maxX));
+    var y0 = Math.max(Math.min(a.minY, b.minY), Math.min(a.maxY, b.maxY));
+    var y1 = Math.min(Math.max(a.minY, b.minY), Math.max(a.maxY, b.maxY));
+    var near = 0, tot = 0;
+    for (var y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) {
+      for (var x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
+        var i = (y * W + x) * 4;
+        var dr = data[i] - bg[0], dg = data[i + 1] - bg[1], db = data[i + 2] - bg[2];
+        if (dr * dr + dg * dg + db * db <= tol * tol) near++;
+        tot++;
+      }
+    }
+    return tot ? near / tot : 1;
+  }
+
+  function mergeFragments(comps, data, W, H, bg, tol) {
+    var merged = true;
+    while (merged) {
+      merged = false;
+      for (var i = 0; i < comps.length && !merged; i++) {
+        for (var j = i + 1; j < comps.length; j++) {
+          var a = comps[i], b = comps[j];
+          var gx = Math.max(0, Math.max(a.minX, b.minX) - Math.min(a.maxX, b.maxX) - 1);
+          var gy = Math.max(0, Math.max(a.minY, b.minY) - Math.min(a.maxY, b.maxY) - 1);
+          var ox = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+          var oy = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
+          var adjacent = (gx <= 2 && oy > 0.5 * Math.min(a.maxY - a.minY, b.maxY - b.minY)) ||
+                         (gy <= 2 && ox > 0.5 * Math.min(a.maxX - a.minX, b.maxX - b.minX));
+          var nearish = (gx <= 26 && oy > 0.6 * Math.min(a.maxY - a.minY, b.maxY - b.minY)) ||
+                        (gy <= 26 && ox > 0.6 * Math.min(a.maxX - a.minX, b.maxX - b.minX));
+          if (!adjacent && !nearish) continue;
+          if (gapBackgroundFrac(a, b, data, W, H, bg, tol) > 0.35) continue;
+          var pix = a.pix.concat(b.pix);
+          var sx = 0, sy = 0, mnX = W, mxX = -1, mnY = H, mxY = -1;
+          for (var k = 0; k < pix.length; k++) {
+            var p = pix[k], px = p % W, py = (p - px) / W;
+            sx += px; sy += py;
+            if (px < mnX) mnX = px; if (px > mxX) mxX = px;
+            if (py < mnY) mnY = py; if (py > mxY) mxY = py;
+          }
+          comps[i] = { id: a.id, pix: pix, minX: mnX, maxX: mxX, minY: mnY, maxY: mxY, cx: sx / pix.length, cy: sy / pix.length };
+          comps.splice(j, 1);
+          merged = true;
+          break;
+        }
+      }
+    }
+    return comps;
+  }
+
+  // Keep only the bright (paper) part of a component and return its largest cluster,
+  // so a dark shadow wedge glued to the piece cannot stretch the hull.
+  function paperCluster(comp, label, gray, W, H) {
+    var i, p, x, y;
+    var vals = [];
+    for (i = 0; i < comp.pix.length; i += Math.max(1, Math.floor(comp.pix.length / 4000))) {
+      vals.push(gray[comp.pix[i]]);
+    }
+    vals.sort(function (a, b) { return a - b; });
+    var med = vals[vals.length >> 1] || 200;
+    var thr = Math.max(60, med * 0.55);
+    var bright = new Uint8Array(W * H);
+    for (i = 0; i < comp.pix.length; i++) {
+      p = comp.pix[i];
+      if (gray[p] >= thr) bright[p] = 1;
+    }
+    var best = null, stack = new Int32Array(comp.pix.length), seen = new Uint8Array(W * H);
+    for (i = 0; i < comp.pix.length; i++) {
+      p = comp.pix[i];
+      if (!bright[p] || seen[p]) continue;
+      var sp = 0, cluster = [];
+      stack[sp++] = p; seen[p] = 1;
+      while (sp) {
+        var q = stack[--sp];
+        cluster.push(q);
+        x = q % W; y = (q - x) / W;
+        if (x > 0 && bright[q - 1] && !seen[q - 1]) { seen[q - 1] = 1; stack[sp++] = q - 1; }
+        if (x < W - 1 && bright[q + 1] && !seen[q + 1]) { seen[q + 1] = 1; stack[sp++] = q + 1; }
+        if (y > 0 && bright[q - W] && !seen[q - W]) { seen[q - W] = 1; stack[sp++] = q - W; }
+        if (y < H - 1 && bright[q + W] && !seen[q + W]) { seen[q + W] = 1; stack[sp++] = q + W; }
+      }
+      if (!best || cluster.length > best.length) best = cluster;
+    }
+    if (!best || best.length < comp.pix.length * 0.35) return comp.pix;
+    return best;
+  }
+
+  function erodeBox(mask, W, H, minX, minY, maxX, maxY, steps) {
+    var cur = mask;
+    for (var s2 = 0; s2 < steps; s2++) {
+      var next = new Uint8Array(W * H);
+      for (var y = Math.max(1, minY); y <= Math.min(H - 2, maxY); y++) {
+        for (var x = Math.max(1, minX); x <= Math.min(W - 2, maxX); x++) {
+          var i = y * W + x;
+          if (!cur[i]) continue;
+          next[i] = (cur[i - 1] && cur[i + 1] && cur[i - W] && cur[i + W]) ? 1 : 0;
+        }
+      }
+      cur = next;
+    }
+    return cur;
+  }
+
+  function largestCluster(mask, W, H, minX, minY, maxX, maxY) {
+    var seen = new Uint8Array(W * H), stack = [], best = [];
+    for (var y = Math.max(0, minY); y <= Math.min(H - 1, maxY); y++) {
+      for (var x = Math.max(0, minX); x <= Math.min(W - 1, maxX); x++) {
+        var i = y * W + x;
+        if (!mask[i] || seen[i]) continue;
+        var cluster = [], sp = 0;
+        stack.length = 0; stack[sp++] = i; seen[i] = 1;
+        while (sp) {
+          var q = stack[--sp];
+          cluster.push(q);
+          var qx = q % W, qy = (q - qx) / W;
+          if (qx > 0 && mask[q - 1] && !seen[q - 1]) { seen[q - 1] = 1; stack[sp++] = q - 1; }
+          if (qx < W - 1 && mask[q + 1] && !seen[q + 1]) { seen[q + 1] = 1; stack[sp++] = q + 1; }
+          if (qy > 0 && mask[q - W] && !seen[q - W]) { seen[q - W] = 1; stack[sp++] = q - W; }
+          if (qy < H - 1 && mask[q + W] && !seen[q + W]) { seen[q + W] = 1; stack[sp++] = q + W; }
+        }
+        if (cluster.length > best.length) best = cluster;
+      }
+    }
+    return best;
+  }
+
+  /* ---------- orientation ---------- */
+
+  function convexHull(points) {
+    var pts = points.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    function cross(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
+    var lower = [];
+    for (var i = 0; i < pts.length; i++) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], pts[i]) <= 0) lower.pop();
+      lower.push(pts[i]);
+    }
+    var upper = [];
+    for (var j = pts.length - 1; j >= 0; j--) {
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], pts[j]) <= 0) upper.pop();
+      upper.push(pts[j]);
+    }
+    lower.pop(); upper.pop();
+    return lower.concat(upper);
+  }
+
+  // Principal-axis angle of the piece pixels: a good, stable first guess for deskewing.
+  function pcaAngle(pix, W, cx, cy) {
+    var sxx = 0, syy = 0, sxy = 0, n = pix.length;
+    for (var i = 0; i < n; i++) {
+      var p = pix[i], x = p % W, y = (p - x) / W;
+      var dx = x - cx, dy = y - cy;
+      sxx += dx * dx; syy += dy * dy; sxy += dx * dy;
+    }
+    return 0.5 * Math.atan2(2 * sxy / n, (sxx - syy) / n) * 180 / Math.PI;
+  }
+
+  function bestAngle(hull, centre) {
+    var best = 0, bestArea = Infinity;
+    var from = centre === undefined ? -45 : centre - 1.5;
+    var to = centre === undefined ? 45 : centre + 1.5;
+    var step = centre === undefined ? 0.5 : 0.05;
+    for (var deg = from; deg <= to + 1e-9; deg += step) {
+      var a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+      var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (var i = 0; i < hull.length; i++) {
+        var x = hull[i][0], y = hull[i][1];
+        var qx = x * c - y * s, qy = x * s + y * c;
+        if (qx < minX) minX = qx; if (qx > maxX) maxX = qx;
+        if (qy < minY) minY = qy; if (qy > maxY) maxY = qy;
+      }
+      var area = (maxX - minX) * (maxY - minY);
+      if (area < bestArea) { bestArea = area; best = deg; }
+    }
+    return best;
+  }
+
+  /* ---------- extraction ---------- */
+
+  function rasterizePolygon(hull, minX, minY, w, h) {
+    var m = new Uint8Array(w * h);
+    var n = hull.length;
+    for (var y = 0; y < h; y++) {
+      var yc = minY + y + 0.5;
+      var xs = [];
+      for (var i = 0; i < n; i++) {
+        var p1 = hull[i], p2 = hull[(i + 1) % n];
+        if ((p1[1] <= yc && p2[1] > yc) || (p2[1] <= yc && p1[1] > yc)) {
+          var t = (yc - p1[1]) / (p2[1] - p1[1]);
+          xs.push(p1[0] + t * (p2[0] - p1[0]));
+        }
+      }
+      xs.sort(function (a, b) { return a - b; });
+      for (var k = 0; k + 1 < xs.length; k += 2) {
+        var xa = Math.max(0, Math.ceil(xs[k] - minX + 0.5));
+        var xb = Math.min(w - 1, Math.floor(xs[k + 1] - minX + 0.5));
+        for (var x = xa; x <= xb; x++) m[y * w + x] = 1;
+      }
+    }
+    return m;
+  }
+
+  // Extract one piece: rotate by angleDeg, crop to the hull rectangle. Alpha comes from
+  // the piece mask; a hole inside the hull that is not background-coloured is shadow
+  // lying on the paper, so it stays part of the piece.
+  function extractPiece(work, label, comp, hull, angleDeg, expand, bg, tol) {
+    var W = work.width, H = work.height, data = work.data;
+    var a = angleDeg * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+    var cx = comp.cx, cy = comp.cy;
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (var i = 0; i < hull.length; i++) {
+      var dx0 = hull[i][0] - cx, dy0 = hull[i][1] - cy;
+      var qx = cx + dx0 * cos - dy0 * sin, qy = cy + dx0 * sin + dy0 * cos;
+      if (qx < minX) minX = qx; if (qx > maxX) maxX = qx;
+      if (qy < minY) minY = qy; if (qy > maxY) maxY = qy;
+    }
+    minX -= expand; maxX += expand; minY -= expand; maxY += expand;
+    var w = Math.max(1, Math.ceil(maxX - minX)), h = Math.max(1, Math.ceil(maxY - minY));
+    var rgba = new Uint8ClampedArray(w * h * 4);
+    var tol2 = tol * tol;
+    for (var oy = 0; oy < h; oy++) {
+      var Y = minY + oy + 0.5, dy = Y - cy;
+      for (var ox = 0; ox < w; ox++) {
+        var X = minX + ox + 0.5, dx = X - cx;
+        var sx = cx + dx * cos + dy * sin;
+        var sy = cy - dx * sin + dy * cos;
+        if (sx < 0 || sy < 0 || sx > W - 1 || sy > H - 1) continue;
+        var x0 = Math.floor(sx - 0.5), y0 = Math.floor(sy - 0.5);
+        var fx = sx - 0.5 - x0, fy = sy - 0.5 - y0;
+        var r = 0, g = 0, b = 0, msum = 0, wsum = 0;
+        for (var k = 0; k < 4; k++) {
+          var wt = (k === 0 ? (1 - fx) * (1 - fy) : k === 1 ? fx * (1 - fy) : k === 2 ? (1 - fx) * fy : fx * fy);
+          if (wt <= 0) continue;
+          var ix = x0 + (k === 1 || k === 3 ? 1 : 0), iy = y0 + (k >= 2 ? 1 : 0);
+          if (ix < 0 || iy < 0 || ix >= W || iy >= H) continue;
+          var idx = (iy * W + ix) * 4;
+          r += wt * data[idx]; g += wt * data[idx + 1]; b += wt * data[idx + 2]; wsum += wt;
+          if (label[iy * W + ix] === comp.id) msum += wt;
+        }
+        if (!wsum) continue;
+        var o = (oy * w + ox) * 4;
+        rgba[o] = r / wsum; rgba[o + 1] = g / wsum; rgba[o + 2] = b / wsum;
+        if (msum > 0.35) {
+          rgba[o + 3] = Math.round(255 * Math.min(1, msum));
+        } else {
+          var dr = r / wsum - bg[0], dg = g / wsum - bg[1], db = b / wsum - bg[2];
+          rgba[o + 3] = (dr * dr + dg * dg + db * db) > tol2 ? 255 : 0;
+        }
+      }
+    }
+    return { rgba: rgba, w: w, h: h, angle: angleDeg };
+  }
+
+  function tighten(piece) {
+    var w = piece.w, h = piece.h, rgba = piece.rgba;
+    var colCov = new Float32Array(w), rowCov = new Float32Array(h);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        if (rgba[(y * w + x) * 4 + 3] > 100) { colCov[x]++; rowCov[y]++; }
+      }
+    }
+    var x0 = 0, x1 = w - 1, y0 = 0, y1 = h - 1;
+    while (x0 < x1 && colCov[x0] / h < 0.55) x0++;
+    while (x1 > x0 && colCov[x1] / h < 0.55) x1--;
+    while (y0 < y1 && rowCov[y0] / w < 0.55) y0++;
+    while (y1 > y0 && rowCov[y1] / w < 0.55) y1--;
+    var nw = x1 - x0 + 1, nh = y1 - y0 + 1;
+    if (nw === w && nh === h && x0 === 0 && y0 === 0) return piece;
+    var out = new Uint8ClampedArray(nw * nh * 4);
+    for (var yy = 0; yy < nh; yy++) {
+      for (var xx = 0; xx < nw; xx++) {
+        var si = ((yy + y0) * w + (xx + x0)) * 4, di = (yy * nw + xx) * 4;
+        out[di] = rgba[si]; out[di + 1] = rgba[si + 1]; out[di + 2] = rgba[si + 2]; out[di + 3] = rgba[si + 3];
+      }
+    }
+    return { rgba: out, w: nw, h: nh, angle: piece.angle };
+  }
+
+  // The outermost ring of pixels sits on the cut/shadow line; copy the colour one pixel
+  // in so the seam between two pieces does not show a dark border.
+  function cleanEdges(p) {
+    var w = p.w, h = p.h, rgba = p.rgba, x, y;
+    var copy = function (x1, y1, x2, y2) {
+      if (x2 < 0 || y2 < 0 || x2 >= w || y2 >= h) return;
+      var si = (y2 * w + x2) * 4, di = (y1 * w + x1) * 4;
+      rgba[di] = rgba[si]; rgba[di + 1] = rgba[si + 1]; rgba[di + 2] = rgba[si + 2];
+    };
+    for (x = 0; x < w; x++) { copy(x, 0, x, 2); copy(x, 1, x, 2); copy(x, h - 1, x, h - 3); copy(x, h - 2, x, h - 3); }
+    for (y = 0; y < h; y++) { copy(0, y, 2, y); copy(1, y, 2, y); copy(w - 1, y, w - 3, y); copy(w - 2, y, w - 3, y); }
+    return p;
+  }
+
+  /* ---------- edge profiles ---------- */
+
+  // Profiles along one side: ink (255 - luminance) averaged over a few bands inside the edge.
+  var BANDS = [[1, 2], [3, 6], [7, 14]];
+
+  function sideProfile(piece, side, depth) {
+    var w = piece.w, h = piece.h, rgba = piece.rgba;
+    var vertical = (side === 'left' || side === 'right');
+    var len = vertical ? h : w;
+    var bands = BANDS.map(function () { return new Float32Array(len); });
+    var valid = new Uint8Array(len);
+    var a = function (x, y) { return rgba[(y * w + x) * 4 + 3]; };
+    var lum = function (x, y) {
+      var i = (y * w + x) * 4;
+      return 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+    };
+    for (var t = 0; t < len; t++) {
+      var edge = -1, k;
+      if (side === 'right') { for (k = w - 1; k >= 0; k--) if (a(k, t) > 128) { edge = k; break; } }
+      else if (side === 'left') { for (k = 0; k < w; k++) if (a(k, t) > 128) { edge = k; break; } }
+      else if (side === 'bottom') { for (k = h - 1; k >= 0; k--) if (a(t, k) > 128) { edge = k; break; } }
+      else { for (k = 0; k < h; k++) if (a(t, k) > 128) { edge = k; break; } }
+      if (edge < 0) continue;
+      var ok = true;
+      for (var bi = 0; bi < BANDS.length; bi++) {
+        var sum = 0, cnt = 0;
+        for (var d = BANDS[bi][0]; d <= BANDS[bi][1]; d++) {
+          var pos = (side === 'right' || side === 'bottom') ? edge - d : edge + d;
+          if (pos < 0 || pos >= (vertical ? w : h)) continue;
+          var px = vertical ? pos : t, py = vertical ? t : pos;
+          if (a(px, py) <= 128) continue;
+          sum += lum(px, py); cnt++;
+        }
+        if (!cnt) { ok = false; break; }
+        bands[bi][t] = 255 - sum / cnt;
+      }
+      if (ok) valid[t] = 1;
+    }
+    return { bands: bands, valid: valid, len: len };
+  }
+
+  function highPass(vals, valid, from, to) {
+    // subtract a centred moving average so only ink detail is left
+    var n = to - from;
+    var half = Math.max(2, Math.round(n / 10));
+    var pre = new Float64Array(n + 1);
+    for (var i = 0; i < n; i++) pre[i + 1] = pre[i] + (valid[from + i] ? vals[from + i] : 0);
+    var out = new Float32Array(n);
+    for (var j = 0; j < n; j++) {
+      var lo = Math.max(0, j - half), hi = Math.min(n, j + half + 1);
+      var mean = (pre[hi] - pre[lo]) / (hi - lo);
+      var v = valid[from + j] ? vals[from + j] : mean;
+      out[j] = v - mean;
+    }
+    return out;
+  }
+
+  function signChanges(a) {
+    var n = 0;
+    for (var i = 1; i < a.length; i++) {
+      if ((a[i - 1] <= 0 && a[i] > 0) || (a[i - 1] >= 0 && a[i] < 0)) n++;
+    }
+    return n;
+  }
+
+  function ncc(a, b) {
+    var n = a.length, sa = 0, sb = 0, i;
+    for (i = 0; i < n; i++) { sa += a[i]; sb += b[i]; }
+    var ma = sa / n, mb = sb / n;
+    var num = 0, da = 0, db = 0;
+    for (i = 0; i < n; i++) {
+      var x = a[i] - ma, y = b[i] - mb;
+      num += x * y; da += x * x; db += y * y;
+    }
+    if (da <= 1e-6 || db <= 1e-6) return 0;
+    return num / Math.sqrt(da * db);
+  }
+
+  /* ---------- matching ---------- */
+
+  function sd(arr) {
+    var n = arr.length, m = 0, i;
+    for (i = 0; i < n; i++) m += arr[i];
+    m /= n;
+    var v = 0;
+    for (i = 0; i < n; i++) v += (arr[i] - m) * (arr[i] - m);
+    return Math.sqrt(v / n);
+  }
+
+  function matchPair(pa, sideA, pb, sideB, minOverlapFrac, minSd) {
+    var A = pa.sides[sideA], B = pb.sides[sideB];
+    var LA = A.len, LB = B.len;
+    var minLen = Math.min(LA, LB);
+    if (minLen < 30) return null;
+    if (Math.abs(LA - LB) > 0.07 * Math.max(LA, LB)) return null;
+    var best = null;
+    var minOverlap = Math.max(24, Math.round(minOverlapFrac * minLen));
+    // two pieces that share a cut line have almost the same edge extent, so only small
+    // shifts are physically plausible. A wide search just lets wrong pairs slide into place.
+    var span = Math.max(8, Math.round(0.14 * minLen));
+    var lo = -span, hi = span;
+    var nb = A.bands.length;
+    for (var shift = lo; shift <= hi; shift++) {
+      var from = Math.max(0, shift), to = Math.min(LA, LB + shift);
+      var n = to - from;
+      if (n < minOverlap) continue;
+      var total = 0, used = 0, bad = false;
+      for (var bi = 0; bi < nb; bi++) {
+        var ha = highPass(A.bands[bi], A.valid, from, to);
+        var hb = highPass(B.bands[bi], B.valid, from - shift, to - shift);
+        var sa = sd(ha), sb = sd(hb);
+        if (sa < minSd || sb < minSd) continue;
+        total += 1 - ncc(ha, hb);
+        used++;
+      }
+      if (!used) { if (!best) best = { score: 0.62, shift: shift, overlap: n }; continue; }
+      var score = total / used + 0.10 * (1 - n / minLen);
+      if (!best || score < best.score) best = { score: score, shift: shift, overlap: n };
+    }
+    return best;
+  }
+
+  /* ---------- assembly ---------- */
+
+  function buildMatches(pieces, opts) {
+    var out = [];
+    var combos = [['right', 'left'], ['bottom', 'top']];
+    var bestPerSide = {};   // "i:side" -> { best, second }
+    for (var i = 0; i < pieces.length; i++) {
+      for (var j = 0; j < pieces.length; j++) {
+        if (i === j) continue;
+        for (var c = 0; c < combos.length; c++) {
+          var m = matchPair(pieces[i], combos[c][0], pieces[j], combos[c][1], opts.minOverlapFrac, opts.minProfileSd);
+          if (!m) continue;
+          out.push({ a: i, sideA: combos[c][0], b: j, sideB: combos[c][1], score: m.score, shift: m.shift, overlap: m.overlap });
+          var key = i + ':' + combos[c][0];
+          var rec = bestPerSide[key];
+          if (!rec || m.score < rec.best) bestPerSide[key] = { best: m.score, second: rec ? rec.best : 1 };
+          else if (!rec.second || m.score < rec.second) rec.second = m.score;
+        }
+      }
+    }
+    out.forEach(function (m) {
+      var rec = bestPerSide[m.a + ':' + m.sideA];
+      m.margin = rec ? Math.max(0, Math.min(1, (rec.second === undefined ? 1 : rec.second) - rec.best)) : 0;
+      m.mutual = false;
+    });
+    // a match is mutual when it is also the best option for the other piece's side
+    var bestFor = {};
+    out.forEach(function (m) {
+      var k = m.b + ':' + m.sideB;
+      if (!bestFor[k] || m.score < bestFor[k].score) bestFor[k] = m;
+    });
+    out.forEach(function (m) {
+      var bm = bestFor[m.a + ':' + m.sideA];
+      m.mutual = !!(bm && bm.b === m.b && bm.sideB === m.sideB);
+    });
+    out.sort(function (x, y) {
+      if (x.mutual !== y.mutual) return x.mutual ? -1 : 1;
+      return x.score - y.score;
+    });
+    return out;
+  }
+
+  function rectsOverlap(a, b, tol) {
+    return !(a.x + a.w <= b.x + tol || b.x + b.w <= a.x + tol || a.y + a.h <= b.y + tol || b.y + b.h <= a.y + tol);
+  }
+
+  function assemble(pieces, matches, opts) {
+    var placed = new Array(pieces.length).fill(null);
+    var used = new Array(pieces.length).fill(false);
+    var usedMatches = [];
+    var order = [];
+    function place(idx, x, y) {
+      placed[idx] = { x: x, y: y, w: pieces[idx].w, h: pieces[idx].h };
+      used[idx] = true;
+      order.push(idx);
+    }
+    function tryCandidate(m, force) {
+      var pa = placed[m.a];
+      if (!pa || used[m.b]) return false;
+      if (!force && m.score > opts.acceptScore) { if (opts.debug) console.log('  score reject', m.a + '.' + m.sideA + '->' + m.b, m.score); return false; }
+      var x, y;
+      if (m.sideA === 'right') { x = pa.x + pa.w; y = pa.y + m.shift; }
+      else { y = pa.y + pa.h; x = pa.x + m.shift; }
+      var r = { x: x, y: y, w: pieces[m.b].w, h: pieces[m.b].h };
+      for (var k = 0; k < pieces.length; k++) {
+        if (!used[k] || k === m.b) continue;
+        if (rectsOverlap(r, placed[k], 8)) { if (opts.debug) console.log('  overlap reject', m.a + '.' + m.sideA + '->' + m.b, JSON.stringify(r), 'vs', k, JSON.stringify(placed[k])); return false; }
+      }
+      place(m.b, x, y);
+      usedMatches.push(m);
+      return true;
+    }
+    // seed with the best confident pair
+    for (var i = 0; i < matches.length; i++) {
+      if (matches[i].score <= opts.acceptScore) {
+        place(matches[i].a, 0, 0);
+        if (tryCandidate(matches[i], true)) break;
+        used[matches[i].a] = false; placed[matches[i].a] = null; order.length = 0; usedMatches.length = 0;
+      }
+    }
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (var k = 0; k < matches.length; k++) {
+        var m = matches[k];
+        if (!placed[m.a] || used[m.b]) continue;
+        if (tryCandidate(m, false)) changed = true;
+      }
+    }
+    return { placed: placed, used: used, order: order, usedMatches: usedMatches };
+  }
+
+  function render(pieces, placed, pad) {
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    var any = false;
+    for (var i = 0; i < pieces.length; i++) {
+      var p = placed[i];
+      if (!p) continue;
+      any = true;
+      if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y;
+      if (p.x + p.w > maxX) maxX = p.x + p.w;
+      if (p.y + p.h > maxY) maxY = p.y + p.h;
+    }
+    if (!any) return null;
+    var W = Math.ceil(maxX - minX) + pad * 2, H = Math.ceil(maxY - minY) + pad * 2;
+    var out = new Uint8ClampedArray(W * H * 4);
+    // white paper backdrop
+    for (var q = 0; q < out.length; q += 4) { out[q] = 246; out[q + 1] = 245; out[q + 2] = 242; out[q + 3] = 255; }
+    for (var idx = 0; idx < pieces.length; idx++) {
+      var pl = placed[idx];
+      if (!pl) continue;
+      var pc = pieces[idx], ox = Math.round(pl.x - minX) + pad, oy = Math.round(pl.y - minY) + pad;
+      for (var y = 0; y < pc.h; y++) {
+        var ty = oy + y;
+        if (ty < 0 || ty >= H) continue;
+        for (var x = 0; x < pc.w; x++) {
+          var tx = ox + x;
+          if (tx < 0 || tx >= W) continue;
+          var si = (y * pc.w + x) * 4, di = (ty * W + tx) * 4;
+          var al = pc.rgba[si + 3] / 255;
+          if (al <= 0.02) continue;
+          out[di] = out[di] * (1 - al) + pc.rgba[si] * al;
+          out[di + 1] = out[di + 1] * (1 - al) + pc.rgba[si + 1] * al;
+          out[di + 2] = out[di + 2] * (1 - al) + pc.rgba[si + 2] * al;
+          out[di + 3] = 255;
+        }
+      }
+    }
+    return { width: W, height: H, data: out, minX: minX, minY: minY };
+  }
+
+  /* ---------- main ---------- */
+
+  function solve(img, options) {
+    var opts = {};
+    for (var kk in DEFAULTS) opts[kk] = DEFAULTS[kk];
+    if (options) for (var kk2 in options) if (options[kk2] !== undefined) opts[kk2] = options[kk2];
+
+    var t0 = now();
+    var grayAll = null;
+    var work = downscale(img, opts.maxDim);
+    var W = work.width, H = work.height, data = work.data;
+    var n = W * H;
+
+    var bg = borderMedian(data, W, H);
+    var tol = Math.max(42, 4 * borderSd(data, W, H, bg));
+
+    // Background = pixels reachable from the image border whose colour is close to the
+    // border colour. Everything else is paper (dark print stays because paper surrounds it).
+    var isBg = new Uint8Array(n);
+    var queue = new Int32Array(n);
+    var qh = 0, qt = 0;
+    // local smoothness: the desk is smooth, printed content is not. Background may only
+    // grow through smooth pixels, so a noisy dark patch cannot leak the flood into a piece.
+    var gray = new Float32Array(n);
+    for (i = 0; i < n; i++) { var p5 = i * 4; gray[i] = 0.299 * data[p5] + 0.587 * data[p5 + 1] + 0.114 * data[p5 + 2]; }
+    grayAll = gray;
+    var smooth = new Uint8Array(n);
+    for (y = 0; y < H; y++) {
+      for (x = 0; x < W; x++) {
+        var ii = y * W + x, mn = gray[ii], mx = gray[ii];
+        for (var dy = -1; dy <= 1; dy++) {
+          var yy = y + dy; if (yy < 0 || yy >= H) continue;
+          for (var dx = -1; dx <= 1; dx++) {
+            var xx = x + dx; if (xx < 0 || xx >= W) continue;
+            var gv = gray[yy * W + xx];
+            if (gv < mn) mn = gv; if (gv > mx) mx = gv;
+          }
+        }
+        smooth[ii] = (mx - mn) <= 16 ? 1 : 0;
+      }
+    }
+    var lumBg = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2];
+    var near = function (i) {
+      var p4 = i * 4;
+      if (!smooth[i]) return false;
+      var dr = data[p4] - bg[0], dg = data[p4 + 1] - bg[1], db = data[p4 + 2] - bg[2];
+      if (dr * dr + dg * dg + db * db <= tol * tol) return true;
+      // a soft shadow (and its darker core) is a smooth, darker version of the desk
+      var d2 = gray[i] - lumBg;
+      return d2 <= 45 && d2 >= -110;
+    };
+    var seed = function (i) { if (!isBg[i] && near(i)) { isBg[i] = 1; queue[qt++] = i; } };
+    var x, y, i;
+    for (x = 0; x < W; x++) { seed(x); seed((H - 1) * W + x); }
+    for (y = 0; y < H; y++) { seed(y * W); seed(y * W + W - 1); }
+    while (qh < qt) {
+      var cur = queue[qh++];
+      var cx2 = cur % W, cy2 = (cur - cx2) / W;
+      if (cx2 > 0) seed(cur - 1);
+      if (cx2 < W - 1) seed(cur + 1);
+      if (cy2 > 0) seed(cur - W);
+      if (cy2 < H - 1) seed(cur + W);
+    }
+    var mask = new Uint8Array(n), fg = 0;
+    for (i = 0; i < n; i++) { mask[i] = isBg[i] ? 0 : 1; fg += mask[i]; }
+    var fgFrac = fg / n;
+    if (fgFrac < 0.008 || fgFrac > 0.985) {
+      return { ok: false, reason: 'no-pieces', fgFrac: fgFrac, bg: bg, ms: now() - t0 };
+    }
+    mask = dilate(erode(mask, W, H), W, H);
+
+    if (opts.debugMask) return { ok: true, debugMask: mask, width: W, height: H, fgFrac: fgFrac, pieces: [] };
+    var lab = components(mask, W, H, Math.max(300, Math.round(opts.minAreaFrac * n)));
+    var comps = lab.comps;
+    if (!comps.length) return { ok: false, reason: 'no-pieces', fgFrac: fgFrac, bg: bg, ms: now() - t0 };
+
+    // drop tiny stragglers relative to the biggest piece
+    var maxArea = 0;
+    for (var ci = 0; ci < comps.length; ci++) maxArea = Math.max(maxArea, comps[ci].pix.length);
+    comps = comps.filter(function (c) { return c.pix.length > maxArea * 0.06; });
+    comps = mergeFragments(comps, data, W, H, bg, tol);
+    comps.sort(function (a, b) { return b.pix.length - a.pix.length; });
+    if (comps.length > opts.maxPieces) comps = comps.slice(0, opts.maxPieces);
+
+    var pieces = [];
+    var ERODE = 3;
+    for (var pi = 0; pi < comps.length; pi++) {
+      var comp = fillHoles(comps[pi], W, H);
+      var cmask = new Uint8Array(n);
+      for (var cp = 0; cp < comp.pix.length; cp++) cmask[comp.pix[cp]] = 1;
+      var core = erodeBox(cmask, W, H, comp.minX, comp.minY, comp.maxX, comp.maxY, ERODE);
+      var corePix = largestCluster(core, W, H, comp.minX, comp.minY, comp.maxX, comp.maxY);
+      if (corePix.length < 200) corePix = comp.pix;
+      var hullPts = comp.pix.map(function (q) { var x = q % W; return [x, (q - x) / W]; });
+      var hull = convexHull(hullPts);
+      var ang = bestAngle(hull);
+      ang = bestAngle(hull);
+      ang = bestAngle(hull, ang);
+      var pc = cleanEdges(tighten(extractPiece(work, lab.label, comp, hull, ang, 1, bg, tol)));
+      pc.index = pi;
+      pc.sides = {
+        left: sideProfile(pc, 'left', opts.stripDepth),
+        right: sideProfile(pc, 'right', opts.stripDepth),
+        top: sideProfile(pc, 'top', opts.stripDepth),
+        bottom: sideProfile(pc, 'bottom', opts.stripDepth)
+      };
+      pc.area = comp.pix.length;
+      pc.compBox = [comp.minX, comp.minY, comp.maxX, comp.maxY];
+      pc.ox = comp.cx; pc.oy = comp.cy;
+      pc.coreCount = corePix.length;
+      pieces.push(pc);
+    }
+
+    var matches = buildMatches(pieces, opts);
+    var asm = assemble(pieces, matches, opts);
+    var img2 = render(pieces, asm.placed, 6);
+    var placedCount = asm.order.length;
+    var scores = asm.usedMatches.map(function (m) { return m.score; });
+    var avg = scores.length ? scores.reduce(function (a, b) { return a + b; }, 0) / scores.length : 1;
+    var margins = asm.usedMatches.map(function (m) { return m.margin || 0; });
+    var avgMargin = margins.length ? margins.reduce(function (a, b) { return a + b; }, 0) / margins.length : 0;
+    var mutualCount = asm.usedMatches.filter(function (m) { return m.mutual; }).length;
+
+    return {
+      ok: true,
+      width: work.width,
+      height: work.height,
+      scale: work.scale,
+      pieces: pieces,
+      matches: matches.slice(0, 40),
+      placements: asm.placed,
+      order: asm.order,
+      usedMatches: asm.usedMatches,
+      unplaced: pieces.map(function (_, i) { return i; }).filter(function (i) { return !asm.used[i]; }),
+      assembly: img2,
+      placedCount: placedCount,
+      avgScore: avg,
+      avgMargin: avgMargin,
+      mutualCount: mutualCount,
+      ms: now() - t0
+    };
+  }
+
+  // Public: best score/shift for putting piece A's side next to piece B's side.
+  function scorePair(pa, sideA, pb, sideB) {
+    var m = matchPair(pa, sideA, pb, sideB, DEFAULTS.minOverlapFrac, DEFAULTS.minProfileSd);
+    if (!m) return null;
+    return { score: m.score, shift: m.shift, overlap: m.overlap };
+  }
+
+  root.PaperSolver = { solve: solve, scorePair: scorePair, version: '1.0' };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+/* UI for the paper reassembly demo. */
+(function () {
+  'use strict';
+
+  var state = {
+    pieces: [],
+    items: [],          // { piece, x, y, el }
+    canvas: null,
+    ctx: null,
+    scale: 1,
+    drag: null,
+    z: 1,
+    result: null,
+    snapFlash: 0,
+    startMode: (typeof location !== 'undefined' && location.search.indexOf('auto') >= 0) ? 'auto' : 'grid'
+  };
+
+  var el = function (id) { return document.getElementById(id); };
+
+  function setStatus(text, kind) {
+    var s = el('status');
+    if (!text) { s.hidden = true; return; }
+    s.hidden = false;
+    s.textContent = text;
+    s.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  /* ---------- image helpers ---------- */
+
+  function imageToCanvas(img, maxDim) {
+    var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    var s = Math.min(1, maxDim / Math.max(w, h));
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * s));
+    c.height = Math.max(1, Math.round(h * s));
+    var g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  function pieceToCanvas(piece) {
+    var c = document.createElement('canvas');
+    c.width = piece.w; c.height = piece.h;
+    var g = c.getContext('2d');
+    var id = g.createImageData(piece.w, piece.h);
+    id.data.set(piece.rgba);
+    g.putImageData(id, 0, 0);
+    return c;
+  }
+
+  /* ---------- layout ---------- */
+
+  function layoutGrid(res) {
+    var boxes = res.pieces.map(function (p, i) { return { i: i, x: p.ox || 0, y: p.oy || 0 }; });
+    boxes.sort(function (a, b) { return (a.y - b.y) || (a.x - b.x); });
+    var cols = Math.max(1, Math.ceil(Math.sqrt(res.pieces.length)));
+    var gap = 14, pad = 16;
+    var colW = [], rowH = [];
+    boxes.forEach(function (b, k) {
+      var p = res.pieces[b.i];
+      var c = k % cols, r = Math.floor(k / cols);
+      colW[c] = Math.max(colW[c] || 0, p.w);
+      rowH[r] = Math.max(rowH[r] || 0, p.h);
+    });
+    var items = [], x = pad, y = pad;
+    boxes.forEach(function (b, k) {
+      var p = res.pieces[b.i];
+      var c = k % cols, r = Math.floor(k / cols);
+      if (c === 0 && k > 0) { x = pad; y += rowH[r - 1] + gap; }
+      items.push({ piece: p, x: x, y: y });
+      x += colW[c] + gap;
+    });
+    var W = pad * 2 + colW.reduce(function (a, b) { return a + b + gap; }, -gap);
+    var H = y + rowH[Math.floor((boxes.length - 1) / cols)] + pad;
+    return { items: items, w: Math.max(W, 240), h: Math.max(H, 200) };
+  }
+
+  function autoLayout(res) {
+    var pad = 16, gap = 14;
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    var any = false;
+    for (var i = 0; i < res.pieces.length; i++) {
+      var p = res.placements[i];
+      if (!p) continue;
+      any = true;
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x + p.w > maxX) maxX = p.x + p.w;
+      if (p.y + p.h > maxY) maxY = p.y + p.h;
+    }
+    if (!any) { minX = 0; minY = 0; maxX = 300; maxY = 200; }
+    var items = [];
+    for (var j = 0; j < res.pieces.length; j++) {
+      var pl = res.placements[j];
+      if (pl) items.push({ piece: res.pieces[j], x: pl.x - minX + pad, y: pl.y - minY + pad });
+    }
+    var bottom = maxY - minY + pad;
+    var loose = (res.unplaced || []).slice();
+    var widest = 0, tallest = 0;
+    loose.forEach(function (idx) {
+      widest = Math.max(widest, res.pieces[idx].w);
+      tallest = Math.max(tallest, res.pieces[idx].h);
+    });
+    var perRow = Math.max(1, Math.floor((maxX - minX + pad * 2) / (widest + gap)));
+    loose.forEach(function (idx, k) {
+      var col = k % perRow, row = Math.floor(k / perRow);
+      items.push({ piece: res.pieces[idx], x: pad + col * (widest + gap), y: bottom + 12 + row * (tallest + gap) });
+    });
+    var rows = loose.length ? Math.ceil(loose.length / perRow) : 0;
+    var W = Math.max(maxX - minX + pad * 2, 240);
+    var H = Math.max(bottom + 12 + rows * (tallest + gap) + pad, 200);
+    return { items: items, w: W, h: H };
+  }
+
+  function setBoardSize(w, h) {
+    var c = el('board');
+    c.width = Math.round(w);
+    c.height = Math.round(h);
+    state.ctx = c.getContext('2d');
+    c.style.maxWidth = c.width + 'px';
+    state.ctx.imageSmoothingQuality = 'high';
+  }
+
+  function render() {
+    var ctx = state.ctx, c = el('board');
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#eceff3';
+    ctx.fillRect(0, 0, c.width, c.height);
+    // dotted background
+    ctx.fillStyle = '#dfe4ea';
+    for (var yy = 12; yy < c.height; yy += 18) {
+      for (var xx = 12; xx < c.width; xx += 18) {
+        ctx.fillRect(xx, yy, 2, 2);
+      }
+    }
+    var order = state.items.slice().sort(function (a, b) { return (a.z || 0) - (b.z || 0); });
+    var dragged = state.drag ? state.drag.item : null;
+    order.forEach(function (it) {
+      if (!it.canvas) it.canvas = pieceToCanvas(it.piece);
+      if (it === dragged) return;
+      state.ctx.drawImage(it.canvas, it.x, it.y);
+    });
+    if (dragged) {
+      if (!dragged.canvas) dragged.canvas = pieceToCanvas(dragged.piece);
+      state.ctx.save();
+      state.ctx.shadowColor = 'rgba(20,26,34,0.35)';
+      state.ctx.shadowBlur = 12;
+      state.ctx.shadowOffsetY = 4;
+      state.ctx.drawImage(dragged.canvas, dragged.x, dragged.y);
+      state.ctx.restore();
+    }
+    if (state.snapFlash > 0) {
+      ctx.strokeStyle = 'rgba(22,163,74,0.9)';
+      ctx.lineWidth = 3;
+      var f = state.flashRect;
+      if (f) ctx.strokeRect(f.x - 2, f.y - 2, f.w + 4, f.h + 4);
+    }
+  }
+
+  /* ---------- pointer interaction ---------- */
+
+  function toBoard(ev) {
+    var c = el('board');
+    var r = c.getBoundingClientRect();
+    var sx = c.width / r.width, sy = c.height / r.height;
+    return { x: (ev.clientX - r.left) * sx, y: (ev.clientY - r.top) * sy };
+  }
+
+  function hitTest(pt) {
+    var best = null;
+    state.items.forEach(function (it) {
+      if (pt.x >= it.x && pt.x <= it.x + it.piece.w && pt.y >= it.y && pt.y <= it.y + it.piece.h) {
+        if (!best || (it.z || 0) > (best.z || 0)) best = it;
+      }
+    });
+    return best;
+  }
+
+  function onDown(ev) {
+    if (!state.items.length) return;
+    var pt = toBoard(ev);
+    var it = hitTest(pt);
+    if (!it) return;
+    state.drag = { item: it, dx: pt.x - it.x, dy: pt.y - it.y, moved: false };
+    it.z = ++state.z;
+    el('board').setPointerCapture && el('board').setPointerCapture(ev.pointerId);
+    ev.preventDefault();
+    render();
+  }
+
+  function onMove(ev) {
+    if (!state.drag) return;
+    var pt = toBoard(ev);
+    var it = state.drag.item;
+    var c = el('board');
+    it.x = Math.max(-it.piece.w * 0.2, Math.min(c.width - it.piece.w * 0.8, pt.x - state.drag.dx));
+    it.y = Math.max(-it.piece.h * 0.2, Math.min(c.height - it.piece.h * 0.8, pt.y - state.drag.dy));
+    state.drag.moved = true;
+    render();
+    ev.preventDefault();
+  }
+
+  function onUp(ev) {
+    if (!state.drag) return;
+    var it = state.drag.item;
+    var moved = state.drag.moved;
+    state.drag = null;
+    if (moved) trySnap(it);
+    render();
+    if (ev && ev.preventDefault) ev.preventDefault();
+  }
+
+  /* ---------- snapping ---------- */
+
+  function trySnap(it) {
+    var S = window.PaperSolver;
+    var tol = Math.max(14, Math.round(22));
+    var best = null;
+    state.items.forEach(function (other) {
+      if (other === it) return;
+      var combos = [
+        ['right', 'left', function () { return { x: other.x - it.piece.w, y: other.y }; }, 'x'],
+        ['left', 'right', function () { return { x: other.x + other.piece.w, y: other.y }; }, 'x'],
+        ['bottom', 'top', function () { return { x: other.x, y: other.y - it.piece.h }; }, 'y'],
+        ['top', 'bottom', function () { return { x: other.x, y: other.y + other.piece.h }; }, 'y']
+      ];
+      combos.forEach(function (c) {
+        var m = S.scorePair(it.piece, c[0], other.piece, c[1]);
+        if (!m || m.score > 0.62) return;
+        var target;
+        if (c[3] === 'x') {
+          target = { x: c[2]().x, y: other.y + m.shift };
+          var d = Math.abs(it.x - target.x) + Math.abs(it.y - target.y) * 0.6;
+          if (d > tol) return;
+        } else {
+          target = { x: other.x + m.shift, y: c[2]().y };
+          var d2 = Math.abs(it.y - target.y) + Math.abs(it.x - target.x) * 0.6;
+          if (d2 > tol) return;
+        }
+        var total = d0(c[3], it, target) + m.score * 40;
+        if (!best || total < best.total) best = { total: total, target: target, score: m.score };
+      });
+    });
+    if (best) {
+      it.x = Math.round(best.target.x);
+      it.y = Math.round(best.target.y);
+      state.flashRect = { x: it.x, y: it.y, w: it.piece.w, h: it.piece.h };
+      state.snapFlash = 1;
+      setTimeout(function () { state.snapFlash = 0; render(); }, 550);
+    }
+  }
+
+  function d0(axis, it, target) {
+    return axis === 'x' ? Math.abs(it.x - target.x) : Math.abs(it.y - target.y);
+  }
+
+  /* ---------- pipeline ---------- */
+
+  function runOn(canvas) {
+    setStatus('بشوف القطع...', 'busy');
+    setTimeout(function () {
+      var g = canvas.getContext('2d');
+      var data = g.getImageData(0, 0, canvas.width, canvas.height);
+      var res;
+      try {
+        res = window.PaperSolver.solve({ width: canvas.width, height: canvas.height, data: data.data }, {});
+      } catch (e) {
+        setStatus('حصل خطأ في التحليل: ' + e.message, 'bad');
+        return;
+      }
+      if (!res.ok || !res.pieces.length) {
+        setStatus('مش لاقي قطع واضحة في الصورة. جرّب تصوّر على سطح غامق، والورق كله داخل الصورة.', 'bad');
+        return;
+      }
+      state.result = res;
+      showResult(res, state.startMode || 'grid');
+    }, 30);
+  }
+
+  function showResult(res, mode) {
+    var L = mode === 'auto' ? autoLayout(res) : layoutGrid(res);
+    state.items = L.items;
+    state.z = L.items.length + 1;
+    state.items.forEach(function (it, i) { it.z = i + 1; it.canvas = pieceToCanvas(it.piece); });
+    setBoardSize(L.w, L.h);
+    render();
+    el('stage').hidden = false;
+    var n = res.pieces.length;
+    if (mode !== 'auto') {
+      setStatus('لقيت ' + n + ' قطعة زي ما هي فوق. دوس «ركّب تلقائي» وأنا أحاول أركّبهم، أو اسحب أي قطعة وقرّبها من اللي جنبها وهتلزق لوحدها.', 'ok');
+      return;
+    }
+    var placed = res.placedCount;
+    var strong = placed === n && res.avgScore < 0.15 && res.avgMargin > 0.20;
+    var mid = placed === n && res.avgScore < 0.40;
+    var conf = strong ? 'الثقة عالية' : mid ? 'الثقة متوسطة' : 'الثقة ضعيفة';
+    var msg = 'ركّبت ' + placed + ' من ' + n + ' قطعة تلقائيًا (' + conf + ').';
+    if (placed < n) msg += ' الباقي مرتّب تحت.';
+    if (!strong) msg += ' راجع الترتيب، ولو قطعة مش في مكانها اسحبها وقرّبها من اللي جنبها.';
+    setStatus(msg, strong ? 'ok' : 'warn');
+  }
+
+  /* ---------- demo scene ---------- */
+
+  function makeDemoScene() {
+    var W = 1000, H = 1250;
+    var sheet = document.createElement('canvas');
+    sheet.width = 680; sheet.height = 880;
+    var g = sheet.getContext('2d');
+    g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, sheet.width, sheet.height);
+    g.fillStyle = '#1e3c82'; g.fillRect(0, 0, sheet.width, 10);
+    g.fillStyle = '#15161b';
+    g.font = 'bold 40px "Segoe UI", Arial, sans-serif';
+    g.fillText('PROJECT REPORT', 34, 70);
+    g.fillStyle = '#4a4d59';
+    g.font = '22px "Segoe UI", Arial, sans-serif';
+    g.fillText('Section 2 - results and notes', 34, 106);
+    g.strokeStyle = '#a9adb8'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(34, 126); g.lineTo(sheet.width - 34, 126); g.stroke();
+    // text lines
+    var rnd = mulberry(11);
+    g.fillStyle = '#23242c';
+    for (var y = 158; y < 386; y += 28) {
+      var x = 34;
+      while (x < sheet.width - 60) {
+        var w = 26 + Math.floor(rnd() * 62);
+        if (x + w > sheet.width - 40) break;
+        g.fillRect(x, y, w, 13);
+        x += w + 9 + Math.floor(rnd() * 10);
+      }
+    }
+    // colour block (like a photo in the page)
+    var img = g.createImageData(sheet.width - 68, 300);
+    for (var i = 0; i < img.data.length; i += 4) {
+      var px = (i / 4) % (sheet.width - 68), py = Math.floor((i / 4) / (sheet.width - 68));
+      var v = Math.sin(px / 23) * Math.cos(py / 17) * 46 + Math.sin((px + py) / 9) * 22;
+      img.data[i] = 96 + v; img.data[i + 1] = 132 + v; img.data[i + 2] = 112 + v; img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 34, 396);
+    // table
+    g.strokeStyle = '#8a8f9c'; g.lineWidth = 2;
+    for (var r = 0; r < 4; r++) {
+      for (var c = 0; c < 3; c++) {
+        g.strokeRect(34 + c * 200, 690 + r * 30, 196, 28);
+        g.fillStyle = '#2a2b33';
+        g.font = '15px "Segoe UI", Arial, sans-serif';
+        g.fillText((r + 1) + '.' + (c + 1) + '   ' + (r * 3 + c) + '.4' + (c + 2), 42 + c * 200, 710 + r * 30);
+      }
+    }
+    g.fillStyle = '#7a1f1f'; g.font = 'bold 18px "Segoe UI", Arial, sans-serif';
+    g.fillText('END OF SECTION', 34, 852);
+
+    var out = document.createElement('canvas');
+    out.width = W; out.height = H;
+    var o = out.getContext('2d');
+    o.fillStyle = '#3a3632'; o.fillRect(0, 0, W, H);
+    for (var k = 0; k < 9000; k++) {
+      var nx = rnd() * W, ny = rnd() * H, d = Math.floor(rnd() * 22) - 11;
+      o.fillStyle = 'rgba(' + (58 + d) + ',' + (54 + d) + ',' + (50 + d) + ',0.5)';
+      o.fillRect(nx, ny, 2, 2);
+    }
+    var boxes = [
+      [0, 0, 340, 440], [340, 0, 680, 440],
+      [0, 440, 340, 880], [340, 440, 680, 880]
+    ];
+    var slots = [[270, 300], [730, 300], [270, 950], [730, 950]];
+    var order = [2, 0, 3, 1];
+    boxes.forEach(function (b, idx) {
+      var pw = b[2] - b[0], ph = b[3] - b[1];
+      var tmp = document.createElement('canvas');
+      tmp.width = pw; tmp.height = ph;
+      tmp.getContext('2d').drawImage(sheet, b[0], b[1], pw, ph, 0, 0, pw, ph);
+      var ang = (rnd() - 0.5) * 0.14;
+      var slot = slots[order[idx]];
+      o.save();
+      o.translate(slot[0], slot[1]);
+      o.rotate(ang);
+      o.shadowColor = 'rgba(0,0,0,0.45)';
+      o.shadowBlur = 12;
+      o.shadowOffsetX = 5;
+      o.shadowOffsetY = 8;
+      o.drawImage(tmp, -pw / 2, -ph / 2);
+      o.restore();
+    });
+    return out;
+  }
+
+  function mulberry(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  /* ---------- wiring ---------- */
+
+  function loadFile(file) {
+    if (!file) return;
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      var c = imageToCanvas(img, 1000);
+      URL.revokeObjectURL(url);
+      el('stage').hidden = true;
+      runOn(c);
+    };
+    img.onerror = function () { setStatus('مش قادر أفتح الصورة دي.', 'bad'); };
+    img.src = url;
+  }
+
+  function init() {
+    el('pick').addEventListener('click', function () { el('fileInput').click(); });
+    el('shoot').addEventListener('click', function () { el('camInput').click(); });
+    el('fileInput').addEventListener('change', function (e) { loadFile(e.target.files[0]); e.target.value = ''; });
+    el('camInput').addEventListener('change', function (e) { loadFile(e.target.files[0]); e.target.value = ''; });
+    el('demo').addEventListener('click', function () {
+      var c = makeDemoScene();
+      el('stage').hidden = true;
+      runOn(c);
+    });
+    el('autoBtn').addEventListener('click', function () {
+      if (!state.result) return;
+      showResult(state.result, 'auto');
+    });
+    el('saveBtn').addEventListener('click', function () {
+      try {
+        el('board').toBlob(function (blob) {
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'النتيجة.png';
+          a.click();
+        }, 'image/png');
+      } catch (e) {
+        setStatus('مش قادر أحمّل الصورة هنا — جرّب صوّر الشاشة.', 'bad');
+      }
+    });
+    var b = el('board');
+    b.addEventListener('pointerdown', onDown);
+    b.addEventListener('pointermove', onMove);
+    b.addEventListener('pointerup', onUp);
+    b.addEventListener('pointercancel', onUp);
+    window.__runImageSrc = function (src) {
+      var img = new Image();
+      img.onload = function () {
+        var c = imageToCanvas(img, 1000);
+        el('stage').hidden = true;
+        runOn(c);
+      };
+      img.src = src;
+    };
+    if (location.search.indexOf('sceneonly') >= 0) {
+      var sc = makeDemoScene();
+      document.body.innerHTML = '';
+      document.body.style.margin = '0';
+      document.body.style.background = '#000';
+      sc.style.display = 'block';
+      document.body.appendChild(sc);
+      window.__sceneReady = true;
+      return;
+    }
+    if (location.search.indexOf('demo') >= 0) {
+      setTimeout(function () { el('demo').click(); }, 60);
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+
+</script>
+</body>
+</html>
